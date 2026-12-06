@@ -1,4 +1,4 @@
-# amyfold
+# Amyfold
 
 Fast per-residue stability prediction for amyloid fibril structures.
 
