@@ -1,0 +1,78 @@
+ABETA42: 394 mutations, 35 positions, 11 features
+IAPP: 433 mutations, 23 positions, 11 features
+
+============================================================================
+1. CROSS-SYSTEM  (train on one protein, test on the other)
+============================================================================
+
+  train ABETA42 -> test IAPP   (394 -> 433 mutations)
+     all features     rho +0.233   (lambda 300)
+     chemistry only   rho +0.224   (lambda 100)
+     structure only   rho +0.279   (lambda 30)
+     hydropathy only  rho +0.135   (lambda 100)
+     burial only      rho +0.276   (lambda 0.01)
+     bur + d_beta     rho +0.422   (lambda 300)
+     d_beta only      rho +0.278   (lambda 100)
+     constant         rho +0.000
+
+  train IAPP -> test ABETA42   (433 -> 394 mutations)
+     all features     rho +0.379   (lambda 0.1)
+     chemistry only   rho +0.317   (lambda 3)
+     structure only   rho +0.330   (lambda 0.01)
+     hydropathy only  rho +0.342   (lambda 3)
+     burial only      rho +0.323   (lambda 0.01)
+     bur + d_beta     rho +0.454   (lambda 300)
+     d_beta only      rho +0.380   (lambda 30)
+     constant         rho +0.000
+
+============================================================================
+2. WITHIN-SYSTEM, folds split by POSITION (never by mutation)
+============================================================================
+
+  ABETA42
+     all features     rho +0.365  (over 5 folds, range +0.119 to +0.527)
+     chemistry only   rho +0.325  (over 5 folds, range +0.098 to +0.569)
+     structure only   rho +0.147  (over 5 folds, range -0.018 to +0.299)
+     hydropathy only  rho +0.303  (over 5 folds, range +0.093 to +0.488)
+     burial only      rho +0.182  (over 5 folds, range +0.090 to +0.284)
+     bur + d_beta     rho +0.326  (over 5 folds, range +0.204 to +0.443)
+     d_beta only      rho +0.347  (over 5 folds, range +0.165 to +0.633)
+
+  IAPP
+     all features     rho +0.506  (over 5 folds, range +0.410 to +0.608)
+     chemistry only   rho +0.382  (over 5 folds, range +0.197 to +0.539)
+     structure only   rho +0.202  (over 5 folds, range +0.024 to +0.418)
+     hydropathy only  rho +0.124  (over 5 folds, range -0.214 to +0.357)
+     burial only      rho +0.305  (over 5 folds, range +0.024 to +0.625)
+     bur + d_beta     rho +0.399  (over 5 folds, range +0.290 to +0.621)
+     d_beta only      rho +0.285  (over 5 folds, range +0.054 to +0.394)
+
+============================================================================
+3. WHICH FEATURES ACTUALLY CARRY THE SIGNAL
+============================================================================
+
+  ABETA42   (ridge lambda 300, standardised, position-clustered CI)
+     * bur_x_kd     +0.222   CI [+0.123,+0.294]
+     * bur          -0.214   CI [-0.319,-0.083]
+     * d_beta       +0.209   CI [+0.108,+0.310]
+     * d_kd         +0.172   CI [+0.057,+0.276]
+       bbhb         -0.121   CI [-0.268,+0.016]
+     * d_chg        +0.102   CI [+0.031,+0.164]
+       is_pro       +0.055   CI [-0.028,+0.124]
+       bur_x_chg    +0.042   CI [-0.018,+0.090]
+       d_vol        -0.032   CI [-0.141,+0.085]
+       bur_x_vol    +0.021   CI [-0.094,+0.134]
+       is_gly       -0.004   CI [-0.076,+0.068]
+
+  IAPP   (ridge lambda 0.1, standardised, position-clustered CI)
+     * d_beta       +1.433   CI [+1.001,+1.872]
+     * d_kd         -0.718   CI [-1.014,-0.330]
+     * d_vol        -0.678   CI [-0.963,-0.369]
+     * bur          -0.603   CI [-0.878,-0.143]
+     * d_chg        -0.158   CI [-0.268,-0.046]
+     * is_gly       -0.131   CI [-0.216,-0.043]
+       bur_x_vol    +0.094   CI [-0.215,+0.365]
+       is_pro       +0.063   CI [-0.096,+0.235]
+       bbhb         +0.050   CI [-0.255,+0.375]
+       bur_x_kd     -0.049   CI [-0.240,+0.165]
+       bur_x_chg    +0.008   CI [-0.077,+0.106]
