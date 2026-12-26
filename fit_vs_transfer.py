@@ -154,7 +154,7 @@ def abeta_dms():
                                 read_only=True)['1 aa change']
     rows = ws.iter_rows(values_only=True)
     h = [str(x) for x in next(rows)]
-    iP, iW, iS, iN = h.index('Pos'), h.index('WT_AA'), h.index('STOP'), h.index('nscore1')
+    iP, iW, iS, iN = h.index('Pos'), h.index('WT_AA'), h.index('STOP'), h.index('nscore')          # merged across the three replicates
     out = {}
     for r in rows:
         if r[iP] is None or r[iN] is None or str(r[iS]).upper() == 'TRUE':

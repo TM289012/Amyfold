@@ -1,4 +1,4 @@
-# Amyfold
+# amyfold
 
 Fast per-residue stability prediction for amyloid fibril structures.
 
@@ -23,28 +23,42 @@ position is structurally frustrated.
 
 ## Validation
 
-Leave-one-protein-family-out cross-validation across **62 fibril structures,
-27 amyloid proteins grouped into 18 families**, against FoldX per-residue ΔG from
-Amyloid Explorer. To predict any family, the model was fit on the other 17 and
-that family was hidden.
+Leave-one-group-out cross-validation across **62 fibril structures** against
+FoldX per-residue ΔG from Amyloid Explorer. To predict any group, the model was
+fit on all the others and that group was hidden.
 
-Every row below is scored on the same 62 structures, so the rows are directly
-comparable to each other.
+**Two partitions are reported, and they are not interchangeable.** The strict
+one holds out each of the **27 proteins** separately. The looser one pools the
+ten proteins that have no family-mate into a single "other" group, giving **18
+families**. The strict partition is the one the manuscript uses.
 
-| | Spearman ρ vs FoldX | 95% CI |
+| | 27 groups (strict) | 18 families (pooled singletons) |
 |---|---|---|
-| **amyfold 0.2** (13 features + interactions) | **0.760** | [0.739, 0.780] |
-| Same 13 features, fitted linearly | 0.733 | [0.713, 0.752] |
-| Unfitted three-term physical model | 0.621 | [0.595, 0.647] |
-| Residue hydropathy lookup, no structure | 0.452 | [0.411, 0.491] |
-| Burial alone | 0.202 | [0.175, 0.231] |
+| **amyfold 0.2** (13 features + interactions) | **0.752** [0.730, 0.774] | 0.760 [0.739, 0.780] |
+| Same 13 features, fitted linearly | | 0.733 [0.713, 0.752] |
+| Residue-identity lookup, no structure | **0.735** [0.713, 0.756] | |
+| Unfitted three-term physical model | | 0.621 [0.595, 0.647] |
+| Residue hydropathy lookup, no structure | 0.451 [0.411, 0.489] | 0.452 [0.411, 0.491] |
+| Burial alone | 0.204 [0.176, 0.232] | 0.202 [0.175, 0.231] |
 
-Positive on **62 of 62** structures. Range 0.516 to 0.923.
+Positive on **62 of 62** structures under both partitions, and under both
+Spearman and Kendall tau-b. Range 0.476 to 0.910.
 
-An independent recomputation that holds out each of the 27 proteins separately,
-rather than grouping the ten singletons into one family, gives 0.752
-[0.730, 0.774]. A stricter partition returning a slightly lower number is the
-expected behaviour.
+The arithmetic linking the two: fitting on the 52 structures from named families
+gives 0.748 cross-validated and 0.770 on the ten singletons, and
+(52 × 0.748 + 10 × 0.770) / 62 = 0.752. The 18-family figure is higher because
+pooling the singletons lets each of them be predicted from the other nine.
+
+**On the identity baseline.** A twenty-number lookup of the mean FoldX ΔG per
+amino acid, fitted under the same holdout and applied with no coordinates,
+reaches 0.735 against this model's 0.752. Resampling the 27 groups, the paired
+difference is +0.017 [−0.000, +0.031] under Spearman and −0.004 [−0.022, +0.011]
+under Kendall tau-b, so the structural model's advantage is indistinguishable
+from zero under both. `per_structure_scores.csv` lists all 62 structures, their
+groups and their signed scores, so any of these figures can be recomputed.
+
+Spearman is computed with tied ranks averaged. The lookup produces many ties,
+and using ordinal ranks instead moves it from 0.735 to 0.731.
 
 amyfold **0.1** reported 0.722 with 12 linear features, and the unfitted three-term
 model 0.636. Both were measured on the earlier 51-structure, 15-family set and are
@@ -96,8 +110,28 @@ Other honest limitations:
 
 - **Not a FoldX replacement.** It reproduces per-residue ranking, not a
   physically decomposed energy.
-- **The reference is FoldX, not experiment.** Whatever FoldX gets wrong about
-  amyloid, this inherits exactly.
+- **Two published DMS assays of the same peptide disagree about which positions
+  matter.** Nucleation of Aβ42 and fibril stability of Aβ42 correlate at −0.041
+  (95% CI [−0.361, +0.277]) across all 42 positions. Ile32 and Met35 dominate
+  nucleation and are unremarkable for stability; Phe4 and Ser8 are the reverse.
+  So there is no single experimental per-position ranking to validate against, and
+  anyone benchmarking an amyloid predictor against mutational data should say which
+  assay they used.
+- **The reference is FoldX, not experiment, and the fit does not transfer.**
+  Tested against per-position sensitivity in two deep mutational scans of
+  nucleation, burial alone predicts which positions matter (Aβ42 ρ = +0.576
+  [+0.328, +0.741]; IAPP ρ = +0.477 [+0.064, +0.760]) while this fitted model's
+  intervals span zero in both (−0.182 and −0.256). Against FoldX the ordering is
+  reversed: 0.760 for the fit, 0.202 for burial. Tested as a *difference* rather
+  than as two separate claims, the gap is significant in only one of six paired
+  comparisons, so the supportable statement is that the fit adds nothing
+  detectable over burial, not that it is worse. Neither more regularisation nor
+  training directly on nucleation recovers an advantage. **Use this as a FoldX
+  surrogate, not as a predictor of experimental behaviour.** Run
+  `experimental_positions.py` and `fit_vs_transfer.py` to reproduce. Caveats:
+  nucleation is kinetic and this predicts a thermodynamic contribution, so the two
+  need not agree; n is 24 to 42 positions per system; and only two
+  position-resolved nucleation datasets exist, so this is underpowered.
 - **All reference values come from one pipeline** (Amyloid Explorer). Systematic
   error there propagates.
 - **Feature selection was informed by all 62 structures.** Weights are
@@ -184,10 +218,14 @@ Every figure in this README comes from a script in this repository. None of them
 need FoldX or a licence; they need numpy and the structures.
 
 ```
-python verify_amyfold.py        # the 0.760 / 0.752 / 0.770 validation figures
+python verify_amyfold.py        # the 0.752 / 0.760 / 0.770 validation figures
+python identity_baseline.py     # the residue-identity baseline
+python per_structure_scores.py  # the per-structure table behind all of them
 python verify_coefficients.py   # the standardised coefficient table
 python baselines_62.py          # the three baseline rows, all on 62 structures
 python leak_bound.py            # the reference-state leak bound
+python experimental_positions.py  # the transfer test against DMS, no FoldX needed
+python fit_vs_transfer.py       # does fitting harder to FoldX cost transfer?
 ```
 
 The scripts look for Amyloid Explorer `*-residue.pdb` files next to themselves,
