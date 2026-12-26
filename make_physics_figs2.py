@@ -35,6 +35,26 @@ exec(compile(_src.split('# -----------------------------------------------------
 
 
 # ------------------------------------------------- Fig 4: assays disagree
+def _avg_rank(x):
+    """Ranks with tied values averaged, the standard Spearman convention.
+
+    Replaces _avg_rank(x), which assigns distinct ranks to tied
+    values and therefore depends on the order of the input rows.
+    """
+    import numpy as _np
+    x = _np.asarray(x, float)
+    o = _np.argsort(x, kind="mergesort")
+    r = _np.empty(len(x), float)
+    i = 0
+    while i < len(o):
+        j = i
+        while j + 1 < len(o) and x[o[j + 1]] == x[o[i]]:
+            j += 1
+        r[o[i:j + 1]] = (i + j) / 2.0 + 1
+        i = j + 1
+    return r
+
+
 def fig_assay_disagreement():
     a, m = abeta_dms(), mckay_dms()
     shared = [p for p in sorted(set(a) & set(m))
@@ -49,8 +69,8 @@ def fig_assay_disagreement():
     ax.scatter(x, y, s=26, facecolor=PALE, edgecolor=GREY, linewidth=0.6, zorder=2)
 
     # label the positions that make the point: extreme on one axis, ordinary on the other
-    rx = np.argsort(np.argsort(x))
-    ry = np.argsort(np.argsort(y))
+    rx = _avg_rank(x)
+    ry = _avg_rank(y)
     n = len(shared)
     tag = [i for i in range(n) if (rx[i] >= n - 4 and ry[i] <= n * 0.6)
            or (ry[i] >= n - 4 and rx[i] <= n * 0.6)]

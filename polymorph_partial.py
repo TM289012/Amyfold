@@ -23,10 +23,30 @@ SEARCH = [HERE, os.environ.get('AMYFOLD_STRUCTURES'),
           '/sessions/adoring-vigilant-fermat/mnt/outputs']
 SEARCH = [d for d in SEARCH if d]
 
+def _avg_rank(x):
+    """Ranks with tied values averaged, the standard Spearman convention.
+
+    Replaces _avg_rank(x), which assigns distinct ranks to tied
+    values and therefore depends on the order of the input rows.
+    """
+    import numpy as _np
+    x = _np.asarray(x, float)
+    o = _np.argsort(x, kind="mergesort")
+    r = _np.empty(len(x), float)
+    i = 0
+    while i < len(o):
+        j = i
+        while j + 1 < len(o) and x[o[j + 1]] == x[o[i]]:
+            j += 1
+        r[o[i:j + 1]] = (i + j) / 2.0 + 1
+        i = j + 1
+    return r
+
+
 def sp(a, b):
     a, b = np.asarray(a, float), np.asarray(b, float)
     if len(a) < 3 or np.std(a) == 0 or np.std(b) == 0: return np.nan
-    ra = np.argsort(np.argsort(a)).astype(float); rb = np.argsort(np.argsort(b)).astype(float)
+    ra = _avg_rank(a); rb = _avg_rank(b)
     ra -= ra.mean(); rb -= rb.mean()
     return float((ra @ rb) / np.sqrt((ra @ ra) * (rb @ rb)))
 
