@@ -21,9 +21,9 @@ pdb,group,protein,positions,identity_spearman,fitted_spearman,identity_tau_b,fit
 9R4Z,SAA,Serum amyloid A-2 protein,69,0.8012,0.7815,0.6394,0.5945
 7VZF,SOD1,Superoxide dismutase [Cu-Zn],121,0.7832,0.7788,0.6131,0.5919
 9IYD,SOD1,Superoxide dismutase [Cu-Zn],72,0.7079,0.6987,0.5439,0.5097
-9THP,TBP,TATA-binding protein-associated factor 2,88,0.7474,0.7364,0.6087,0.5449
-9TKF,TBP,TATA-binding protein-associated factor 2,87,0.7354,0.6944,0.5939,0.5355
-9TKK,TBP,TATA-binding protein-associated factor 2,79,0.7051,0.7477,0.5567,0.5537
+9THP,TAF15,TATA-binding protein-associated factor 2,88,0.7474,0.7364,0.6087,0.5449
+9TKF,TAF15,TATA-binding protein-associated factor 2,87,0.7354,0.6944,0.5939,0.5355
+9TKK,TAF15,TATA-binding protein-associated factor 2,79,0.7051,0.7477,0.5567,0.5537
 7KWZ,TDP43,Isoform 2 of TAR DNA-binding protein 43,139,0.527,0.563,0.4051,0.3968
 8CGH,TDP43,TAR DNA-binding protein 43,80,0.6278,0.6306,0.4777,0.4728
 8QXA,TDP43,TAR DNA-binding protein 43,45,0.7163,0.785,0.5566,0.5824

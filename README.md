@@ -38,18 +38,20 @@ We calculated the rank correlation between predicted and reference contributions
 
 The primary analysis comprised 62 structures divided into 27 protein groups. In each round of cross-validation, we withheld one group and fitted both predictors to the remaining 26 groups.
 
+The Amyloid Explorer release provides 66 `*-residue.pdb` files. Four carry a single distinct value in the Cα B-factor column and therefore no per-residue annotation: 2E8D, 2NAO, 8C50 and 8ENQ. Removing those four leaves the 62 structures analyzed here. No other eligibility rule was applied.
+
 ### Contribution of residue identity
 
 For the baseline, we calculated the mean FoldX contribution of each of the 20 amino acid types in the training set. We then assigned this value to every occurrence of the corresponding amino acid in the withheld structures. Two leucines in the same fibril therefore received identical baseline scores even if one was buried and the other exposed to solvent.
 
 | Rank statistic | Residue identity | Amyfold 0.2 | Mean paired difference (95% CI) |
 |---|---|---|---|
-| Spearman ρ | 0.735 | 0.752 | +0.0173 (−0.0002 to +0.0332) |
-| Kendall τ<sub>b</sub> | 0.572 | 0.568 | −0.0039 (−0.0223 to +0.0129) |
+| Spearman ρ | 0.735 | 0.752 | +0.0173 (−0.0002 to +0.0331) |
+| Kendall τ<sub>b</sub> | 0.572 | 0.568 | −0.0039 (−0.0225 to +0.0127) |
 
 Paired differences were calculated within each structure as the correlation for Amyfold minus that for the baseline. The 95% confidence intervals were obtained by resampling the 27 protein groups with replacement, retaining all structures in each sampled group.
 
-Amyfold achieved a higher Spearman correlation in 42 of 62 structures and a higher Kendall correlation in 31 of 62. Both confidence intervals for the paired differences included zero, although the lower limit for Spearman ρ was close to zero. An identity-only baseline should therefore be reported alongside any agreement with FoldX per-residue values.
+Amyfold achieved a higher Spearman correlation in 42 of 62 structures and a higher Kendall correlation in 31 of 62. Both confidence intervals for the paired differences included zero. The lower limit for Spearman ρ is −0.0002, so the interval is decided in its fourth decimal. At 10,000 draws that limit changes sign between seeds, coming out positive in 24 of 100 independent runs, so all intervals reported here use one million draws. We report the effect size and draw no conclusion about which predictor is superior. An identity-only baseline should be reported alongside any agreement with FoldX per-residue values.
 
 The baseline produced a median of 16 distinct scores per structure across a median of 74 positions. We assigned average ranks to tied observations. Assigning distinct ranks to tied observations reduced the mean Spearman correlation for the baseline from 0.735 to 0.731.
 
@@ -109,9 +111,9 @@ Ile32 and Met35 showed greater sensitivity in the nucleation assay, whereas Phe4
 
 ## Model specification
 
-Amyfold uses 13 features describing residue identity and the local environment of each position. Contacts are defined using an 8 Å cutoff between Cβ atoms, with Cα coordinates used when Cβ is absent. The calculation excludes nearby residues in the same chain. Backbone hydrogen bonds are identified using a distance cutoff of 3.5 Å between the amide nitrogen and carbonyl oxygen.
+Amyfold uses 13 features describing residue identity and the local environment of each position. Contacts are defined using an 8 Å cutoff between Cβ atoms, with Cα coordinates used when Cβ is absent. Cβ is a side-chain atom, so the model is not free of side-chain coordinates. What it does not read is any atom beyond Cβ, and therefore any side-chain conformation. The calculation excludes nearby residues in the same chain. Backbone hydrogen bonds are identified using a distance cutoff of 3.5 Å between the amide nitrogen and carbonyl oxygen.
 
-We expanded the 13 features listed below to 104 terms by including all pairwise products and squared terms. We fitted the coefficients by ridge regression with λ = 50.
+We expanded the 13 features listed below to 104 terms by including all pairwise products and the 13 squared terms. We fitted the coefficients by ridge regression with λ = 50.
 
 ### Standardized coefficients of the linear model
 
@@ -141,7 +143,7 @@ The coefficients describe associations with the FoldX reference values. Their ma
 
 ## Data and reproducibility
 
-The [per-structure score table](per_structure_scores.csv) lists the identifiers, group assignments, numbers of scored positions and signed correlations for both predictors in the primary analysis. The paired confidence intervals in this README were calculated directly from this table, resampling each group with all its associated scores (10,000 bootstrap samples, NumPy random seed 37). The point estimates were reproduced independently from the same table, and the interval bounds agreed to within 0.0003.
+The [per-structure score table](per_structure_scores.csv) lists the identifiers, group assignments, numbers of scored positions and signed correlations for both predictors in the primary analysis. The paired confidence intervals in this README were calculated directly from this table, resampling each group with all its associated scores (1,000,000 bootstrap samples, NumPy random seed 37). An independent recalculation from the same table reproduced every figure.
 
 Recalculating the individual scores requires the FoldX-annotated `*-residue.pdb` files from Amyloid Explorer. The repository includes `6CU7.pdb` for the usage examples. The Switch Lab distributes the annotated reference structures separately. Place the files alongside `verify_amyfold.py`, in `./structures`, or specify their location using `AMYFOLD_STRUCTURES`.
 

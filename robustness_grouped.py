@@ -133,22 +133,46 @@ FAMS = [d['fam'] for _f in sorted({x['fam'] for x in data})
         for d in data if d['fam'] == _f]
 assert len(FAMS) == len(data)
 
-def ci(v,n=10000,seed=37):
-    v=np.array([x for x in v if x==x]); rng=np.random.default_rng(seed)
-    m=[v[rng.integers(0,len(v),len(v))].mean() for _ in range(n)]
-    return v.mean(), np.percentile(m,2.5), np.percentile(m,97.5)
+# One million draws, not ten thousand. The paired Spearman difference sits a
+# fraction of a thousandth from zero, so at 10,000 draws the lower limit of its
+# interval crosses zero between seeds and the reported sign of the bound is an
+# artefact of the simulation. Both resamplers below are vectorised and chunked
+# so a million draws runs in seconds.
+NDRAW = 1_000_000
+CHUNK = 50_000
 
-def ci_group(v, fams=None, n=10000, seed=37):
+def _boot_means(sums, counts, ndraw, seed):
+    """Bootstrap means over units, where unit k carries sums[k] over counts[k]
+    observations. Sampling units rather than observations keeps each protein's
+    structures together."""
+    rng = np.random.default_rng(seed)
+    k = len(sums); out = np.empty(ndraw)
+    done = 0
+    while done < ndraw:
+        b = min(CHUNK, ndraw - done)
+        idx = rng.integers(0, k, size=(b, k))
+        out[done:done+b] = sums[idx].sum(1) / counts[idx].sum(1)
+        done += b
+    return out
+
+def ci(v, n=NDRAW, seed=37):
+    """Resample structures."""
+    v = np.array([x for x in v if x == x])
+    m = _boot_means(v, np.ones(len(v)), n, seed)
+    return v.mean(), np.percentile(m, 2.5), np.percentile(m, 97.5)
+
+def ci_group(v, fams=None, n=NDRAW, seed=37):
     """Resample whole protein groups, keeping each group's structures together."""
     fams = FAMS if fams is None else fams
-    pairs=[(f,x) for f,x in zip(fams,v) if x==x]
-    buckets={}
-    for f,x in pairs: buckets.setdefault(f,[]).append(x)
-    names=list(buckets); rng=np.random.default_rng(seed)
-    m=[np.mean([x for nm in rng.choice(names,len(names)) for x in buckets[nm]])
-       for _ in range(n)]
-    vals=np.array([x for _,x in pairs])
-    return vals.mean(), np.percentile(m,2.5), np.percentile(m,97.5), len(names)
+    pairs = [(f, x) for f, x in zip(fams, v) if x == x]
+    buckets = {}
+    for f, x in pairs: buckets.setdefault(f, []).append(x)
+    names = list(buckets)
+    sums = np.array([float(np.sum(buckets[nm])) for nm in names])
+    counts = np.array([float(len(buckets[nm])) for nm in names])
+    m = _boot_means(sums, counts, n, seed)
+    vals = np.array([x for _, x in pairs])
+    return vals.mean(), np.percentile(m, 2.5), np.percentile(m, 97.5), len(names)
 
 def report_both(label, v):
     m,lo,hi = ci(v)
@@ -168,7 +192,7 @@ for lab,k in (('identity lookup vs FoldX','id'),('fitted model vs FoldX','fit'))
 r=ci(out['id_tau']); print(f'   identity tau-b 95% CI [{r[1]:.3f}, {r[2]:.3f}]')
 r=ci(out['fit_tau']); print(f'   fitted   tau-b 95% CI [{r[1]:.3f}, {r[2]:.3f}]')
 d=np.array([a-b for a,b in zip(out['fit_tau'],out['id_tau']) if a==a and b==b])
-rng=np.random.default_rng(37); md=[d[rng.integers(0,len(d),len(d))].mean() for _ in range(10000)]
+md = _boot_means(d, np.ones(len(d)), NDRAW, 37)
 print(f'   fitted minus identity, tau-b: {d.mean():+.3f} '
       f'CI [{np.percentile(md,2.5):+.3f}, {np.percentile(md,97.5):+.3f}]')
 print('\n(2) IS THE LOOKUP JUST PREDICTING BURIAL?')
@@ -188,8 +212,7 @@ for lab, a, b in (('Spearman,  fitted - identity', 'fit_sp', 'id_sp'),
                   ('Kendall tau-b, fitted - identity', 'fit_tau', 'id_tau')):
     pairs=[(f,x-y) for f,x,y in zip(FAMS,out[a],out[b]) if x==x and y==y]
     fams_=[f for f,_ in pairs]; d=np.array([x for _,x in pairs])
-    rng=np.random.default_rng(37)
-    ms=[d[rng.integers(0,len(d),len(d))].mean() for _ in range(10000)]
+    ms = _boot_means(d, np.ones(len(d)), NDRAW, 37)
     _,glo,ghi,ng = ci_group(d, fams_)
     print(f'  {lab:<34}{d.mean():+.4f}')
     print(f'      resampling {len(d)} structures : [{np.percentile(ms,2.5):+.4f}, {np.percentile(ms,97.5):+.4f}]')

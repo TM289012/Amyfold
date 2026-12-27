@@ -37,7 +37,8 @@ VALIDATION
 
 WHAT THIS IS NOT
     Not a FoldX replacement. FoldX computes a physically decomposed energy;
-    this reproduces its per-residue ranking at rho ~ 0.76. Use it for fast
+    this reproduces its per-residue ranking at rho 0.75 under the 27-protein
+    holdout. Use it for fast
     screening and triage, not for quantitative energetics.
 
     This ranks positions WITHIN one structure. Tested and failed at:
@@ -107,8 +108,10 @@ INTERCEPT = _W['intercept']
 
 
 def expand(X):
-    """Base features plus all pairwise products. Linear models on these
-    features plateau at rho 0.73; the interactions take it to 0.76."""
+    """Base features, all pairwise products, and the square of each feature.
+    Thirteen features give 13 + 78 + 13 = 104 columns. Linear models on the
+    thirteen alone plateau at rho 0.73; the expansion takes it to 0.75 under
+    the 27-protein holdout."""
     n = X.shape[1]
     cols = [X]
     for i in range(n):
@@ -144,11 +147,13 @@ def _unit(v):
 
 # ----------------------------------------------------------------- features
 def compute_features(res):
-    """Thirteen per-position features. Contacts use CB only, so the geometry
-    does not depend on native side-chain coordinates. The features do use
-    residue identity (volume, hydropathy, proline, glycine), which is a
-    legitimate input for stability prediction, where the sequence is given, but
-    would not be for sequence design, where it is the answer."""
+    """Thirteen per-position features. Contacts use CB only, with CA standing
+    in for glycine. CB is itself a side-chain atom, so this is not a backbone-
+    only calculation; what it does not read is any atom beyond CB, and
+    therefore any side-chain conformation. The features also use residue
+    identity (volume, hydropathy, proline, glycine), which is a legitimate
+    input for stability prediction, where the sequence is given, but would not
+    be for sequence design, where it is the answer."""
     keys = sorted(res)
     if not keys:
         raise ValueError('no standard residues parsed')
