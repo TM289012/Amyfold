@@ -1,20 +1,29 @@
-"""Does composition explain the cross-polymorph invariance of FoldX profiles?
+"""Cross-polymorph agreement in FoldX profiles, before and after adjusting
+for residue identity.
 
-van der Kant et al. report that stabilising regions are shared across
-polymorphs of one sequence, and read it as a property of amyloid architecture.
-If the FoldX per-residue value is largely a function of residue identity, the
-sharing follows arithmetically, because polymorphs have identical sequence.
+Polymorphs of one protein share a sequence, so an identity lookup predicts
+their FoldX profiles identically and some agreement between them follows from
+that alone. Van der Kant et al. and Connor et al. both report the raw
+agreement, at 0.61 to 0.95, and read it as evidence of a shared structural
+framework. Neither runs the identity control.
 
-Test: Spearman between two polymorphs' FoldX profiles over shared positions,
-then the PARTIAL correlation controlling for the identity-lookup prediction at
-those positions. The lookup is fitted leave-one-protein-family-out, so it never
-sees the family it is applied to.
+Positions are compared only where both structures carry the same residue,
+since family membership does not guarantee a shared sequence at a shared
+residue number. Four proteins fail that test badly: serum amyloid A agrees at
+7% of shared positions and hnRNP at 17%. Set POLYMORPH_ALL_POSITIONS=1 to
+compare every shared position regardless, which is the sensitivity reported
+alongside.
 
-   partial -> ~0   composition explains the invariance
-   partial stays   the fold contributes beyond composition
+Intervals resample whole proteins, so the pairs one protein contributes travel
+together.
+
+    AMYFOLD_STRUCTURES=/path/to/structures python3 polymorph_partial.py
 """
 import os, sys, glob, json
 import numpy as np
+
+import os
+MATCHED = os.environ.get('POLYMORPH_ALL_POSITIONS', '') == ''
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'amyfold')); sys.path.insert(0, HERE)
 from amyfold import parse_pdb, compute_features   # noqa
@@ -117,8 +126,13 @@ for f, ds in sorted(byfam.items()):
         for j in range(i+1, len(ds)):
             a, b = ds[i], ds[j]
             ma = dict(zip(a['pos'], a['y'])); mb = dict(zip(b['pos'], b['y']))
-            aaa = dict(zip(a['pos'], a['aa']))
+            aaa = dict(zip(a['pos'], a['aa'])); bbb = dict(zip(b['pos'], b['aa']))
             sh = sorted(set(ma) & set(mb))
+            # The argument requires that both polymorphs carry the SAME residue
+            # at each position compared, since the control predicts from identity.
+            # Family membership alone does not guarantee that.
+            if MATCHED:
+                sh = [p for p in sh if aaa[p] == bbb[p]]
             if len(sh) < 15: continue
             va = [ma[p] for p in sh]; vb = [mb[p] for p in sh]
             vc = [lut.get(aaa[p], g) for p in sh]
@@ -134,6 +148,21 @@ print(f'\npair-weighted across {sum(wts)} pairs in {len(wts)} proteins')
 print(f'  raw cross-polymorph agreement      {R:.3f}')
 print(f'  controlling for identity lookup    {P:.3f}')
 print(f'  relative decline on adjustment     {100*(R-P)/R:.0f}%')
+
+# Protein-level uncertainty. Pairs within one protein are not independent, so
+# whole proteins are resampled and every pair they contribute travels with them.
+_rng = np.random.default_rng(37)
+_names = list(range(len(raws)))
+_br, _bp = [], []
+for _ in range(10000):
+    pick = _rng.choice(_names, len(_names))
+    w = np.array([wts[i] for i in pick], float)
+    _br.append(float(np.average([raws[i] for i in pick], weights=w)))
+    _bp.append(float(np.average([pars[i] for i in pick], weights=w)))
+print(f'  raw, resampling {len(raws)} proteins          '
+      f'[{np.percentile(_br,2.5):.3f}, {np.percentile(_br,97.5):.3f}]')
+print(f'  adjusted, resampling {len(raws)} proteins     '
+      f'[{np.percentile(_bp,2.5):.3f}, {np.percentile(_bp,97.5):.3f}]')
 print()
 print('A partial correlation rescales residuals. It does not partition explained')
 print('signal and it does not establish what the remaining agreement is caused by.')

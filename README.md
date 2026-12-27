@@ -1,258 +1,187 @@
-# amyfold
+# Amyfold
 
-Fast per-residue stability prediction for amyloid fibril structures.
+Amyfold predicts the free-energy contribution that FoldX assigns to each residue in an amyloid fibril. Given a fibril structure in PDB format, the model returns one score per residue position.
 
-Takes a fibril PDB, returns a predicted per-residue free-energy contribution for
-every position. Runs in milliseconds, needs only numpy, no licence required.
+Mean FoldX contributions vary among amino acid types. Consequently, some agreement with FoldX can be expected from the amino acid sequence alone. We examined the extent to which information about residue contacts, burial and local geometry improved the predicted ranking of positions within a fibril.
+
+Across 62 fibril structures, the mean within-structure Spearman correlation with FoldX was 0.752 for Amyfold and 0.735 for the residue-identity baseline.
+
+## Using Amyfold
+
+Amyfold was developed for amyloid fibrils with at least three stacked chains. Its performance on globular proteins has yet to be evaluated.
+
+Prediction requires Python and NumPy. The repository includes the [fitted weights](amyfold_v2_weights.json) and an [example fibril structure](6CU7.pdb). Predictions take milliseconds per structure and can be obtained without installing FoldX.
+
+### Command line
 
 ```
 python amyfold.py 6CU7.pdb
 python amyfold.py 6CU7.pdb --csv out.csv
-python amyfold.py 6CU7.pdb --top 10        # 10 most stabilising positions
+python amyfold.py 6CU7.pdb --top 10
 ```
+
+By default, Amyfold lists the scores in order of residue number. The `--csv` option writes the results to a file, and `--top 10` lists the ten positions with the most negative predicted contributions.
+
+### Python
 
 ```python
 from amyfold import predict
-scores = predict('6CU7.pdb')     # {position: (residue, predicted_dG)}
+
+scores = predict("6CU7.pdb")
 ```
 
-Negative means the residue contributes to fibril stability. Positive means the
-position is structurally frustrated.
+The returned dictionary maps each residue number to its one-letter amino acid code and predicted contribution. Under the FoldX sign convention, negative values indicate stabilizing contributions and positive values indicate destabilizing contributions.
 
----
+## Agreement with FoldX across amyloid fibrils
 
-## Validation
+We calculated the rank correlation between predicted and reference contributions separately for each fibril and averaged the correlations across structures. Each fibril contributed equally to the mean, irrespective of the number of scored positions.
 
-Leave-one-group-out cross-validation across **62 fibril structures** against
-FoldX per-residue ΔG from Amyloid Explorer. To predict any group, the model was
-fit on all the others and that group was hidden.
+The primary analysis comprised 62 structures divided into 27 protein groups. In each round of cross-validation, we withheld one group and fitted both predictors to the remaining 26 groups.
 
-**Two partitions are reported, and they are not interchangeable.** The strict
-one holds out each of the **27 proteins** separately. The looser one pools the
-ten proteins that have no family-mate into a single "other" group, giving **18
-families**. The strict partition is the one the manuscript uses.
+### Contribution of residue identity
 
-| | 27 groups (strict) | 18 families (pooled singletons) |
-|---|---|---|
-| **amyfold 0.2** (13 features + interactions) | **0.752** [0.730, 0.774] | 0.760 [0.739, 0.780] |
-| Same 13 features, fitted linearly | | 0.733 [0.713, 0.752] |
-| Residue-identity lookup, no structure | **0.735** [0.713, 0.756] | |
-| Unfitted three-term physical model | | 0.621 [0.595, 0.647] |
-| Residue hydropathy lookup, no structure | 0.451 [0.411, 0.489] | 0.452 [0.411, 0.491] |
-| Burial alone | 0.204 [0.176, 0.232] | 0.202 [0.175, 0.231] |
+For the baseline, we calculated the mean FoldX contribution of each of the 20 amino acid types in the training set. We then assigned this value to every occurrence of the corresponding amino acid in the withheld structures. Two leucines in the same fibril therefore received identical baseline scores even if one was buried and the other exposed to solvent.
 
-Positive on **62 of 62** structures under both partitions, and under both
-Spearman and Kendall tau-b. Range 0.476 to 0.910.
-
-The arithmetic linking the two: fitting on the 52 structures from named families
-gives 0.748 cross-validated and 0.770 on the ten singletons, and
-(52 × 0.748 + 10 × 0.770) / 62 = 0.752. The 18-family figure is higher because
-pooling the singletons lets each of them be predicted from the other nine.
-
-**On the identity baseline.** A twenty-number lookup of the mean FoldX ΔG per
-amino acid, fitted under the same holdout and applied with no coordinates,
-reaches 0.735 against this model's 0.752. Resampling the 27 groups, the paired
-difference is +0.017 [−0.000, +0.031] under Spearman and −0.004 [−0.022, +0.011]
-under Kendall tau-b, so the structural model's advantage is indistinguishable
-from zero under both. `per_structure_scores.csv` lists all 62 structures, their
-groups and their signed scores, so any of these figures can be recomputed.
-
-Spearman is computed with tied ranks averaged. The lookup produces many ties,
-and using ordinal ranks instead moves it from 0.735 to 0.731.
-
-amyfold **0.1** reported 0.722 with 12 linear features, and the unfitted three-term
-model 0.636. Both were measured on the earlier 51-structure, 15-family set and are
-not comparable to the table above. The baseline rows were recomputed on the full 62
-for this release, which is why hydropathy and burial both rose.
-
-### Generalisation to unseen proteins
-
-Leave-one-family-out still allows a related protein into training. Ten of the 62
-structures are proteins with no family-mate anywhere in the set:
-β-lactoglobulin, PI3K, a CHCHD-domain protein, insulin B chain, LECT2,
-αA-crystallin, CPEB, eRF3, a plant α-amylase/trypsin inhibitor and TCERG1.
-Fitting only on the 52 structures from the 17 named amyloid families and testing
-on those ten:
-
-| | ρ |
-|---|---|
-| **Ten unrelated proteins, never seen** | **0.770**, 95% CI [0.721, 0.818] |
-| Cross-validated on trained families | 0.748 |
-
-No degradation outside the training distribution. Per structure the ten range
-from 0.650 (TCERG1) to 0.907 (β-lactoglobulin).
-
-An earlier release of this README reported 0.724 for a similar test on v0.1.
-That figure could not be reproduced from any saved output and has been replaced
-by the recomputation above, which uses the released v0.2 weights and ships with
-the script that produces it.
-
----
-
-## What it cannot do
-
-Tested and failed. Listed because a tool that only advertises what works is not
-trustworthy.
-
-| Task | Result |
-|---|---|
-| Rank **whole structures** by stability | ρ = 0.13, n = 62, not significant |
-| Rank **polymorphs of the same protein** | mean ρ = −0.05 across 6 families |
-| Distinguish native sequence from **scrambled** on the same backbone | native wins 7/12; beats all 30 decoys on 1/12 |
-| Predict **mutational effects** across peptides | ρ = 0.25-0.32 against deep mutational scanning |
-
-So this ranks positions **within one given structure**. It cannot compare
-structures, recognise a native fold, or score variants. Removing the
-per-structure burial normalisation was tried as a fix for between-structure
-ranking and made it worse (0.13 → 0.03).
-
-Other honest limitations:
-
-- **Not a FoldX replacement.** It reproduces per-residue ranking, not a
-  physically decomposed energy.
-- **Two published DMS assays of the same peptide disagree about which positions
-  matter.** Nucleation of Aβ42 and fibril stability of Aβ42 correlate at −0.041
-  (95% CI [−0.361, +0.277]) across all 42 positions. Ile32 and Met35 dominate
-  nucleation and are unremarkable for stability; Phe4 and Ser8 are the reverse.
-  So there is no single experimental per-position ranking to validate against, and
-  anyone benchmarking an amyloid predictor against mutational data should say which
-  assay they used.
-- **The reference is FoldX, not experiment, and the fit does not transfer.**
-  Tested against per-position sensitivity in two deep mutational scans of
-  nucleation, burial alone predicts which positions matter (Aβ42 ρ = +0.576
-  [+0.328, +0.741]; IAPP ρ = +0.477 [+0.064, +0.760]) while this fitted model's
-  intervals span zero in both (−0.182 and −0.256). Against FoldX the ordering is
-  reversed: 0.760 for the fit, 0.202 for burial. Tested as a *difference* rather
-  than as two separate claims, the gap is significant in only one of six paired
-  comparisons, so the supportable statement is that the fit adds nothing
-  detectable over burial, not that it is worse. Neither more regularisation nor
-  training directly on nucleation recovers an advantage. **Use this as a FoldX
-  surrogate, not as a predictor of experimental behaviour.** Run
-  `experimental_positions.py` and `fit_vs_transfer.py` to reproduce. Caveats:
-  nucleation is kinetic and this predicts a thermodynamic contribution, so the two
-  need not agree; n is 24 to 42 positions per system; and only two
-  position-resolved nucleation datasets exist, so this is underpowered.
-- **All reference values come from one pipeline** (Amyloid Explorer). Systematic
-  error there propagates.
-- **Feature selection was informed by all 62 structures.** Weights are
-  cross-validated; the choice of which features to include is not.
-- **Amyloid fibrils only**, ≥ 3 stacked chains. Untested on globular proteins.
-
----
-
-## Method
-
-Contacts between **Cβ atoms** within 8 Å, excluding near-neighbours in the same
-chain. No native side-chain coordinates enter the geometry, so contacts carry no
-information about how side chains are actually placed.
-
-The features do use residue identity, through volume, hydropathy, proline and
-glycine. That is legitimate here because the sequence is an **input** to the
-stability task, not the thing being predicted. It would not be legitimate in
-sequence design, where the sequence is the answer. The accompanying physics note
-shows what goes wrong when a native-referenced term leaks into a design
-benchmark, and it is a large effect, so the distinction is worth stating plainly.
-
-Thirteen base features per position: hydrophobic contact, electrostatic contact,
-aromatic stacking, in-register hydrogen-bond ladder, weighted burial, side-chain
-entropy on burial, buried-polar penalty, exposed-apolar penalty, volume on
-burial, proline, glycine, hydropathy, and explicit backbone hydrogen bonds
-(amide N to carbonyl O within 3.5 Å).
-
-Those are expanded with all pairwise products to 104 terms and fitted by ridge
-regression, λ = 50. The interactions matter: the same thirteen features fitted
-linearly reach 0.733, the expansion takes it to 0.760. Results are insensitive to
-λ between 1 and 400.
-
-### What the fit says physically
-
-Coefficients are interpretable only without the pairwise expansion, so all
-thirteen base features were refitted linearly with features and target z-scored,
-on all 62 structures pooled (4,710 residues, ridge, λ = 50). FoldX scores
-stability negatively, so a negative coefficient marks a stabilising feature.
-
-| Stabilising | | Destabilising | |
+| Rank statistic | Residue identity | Amyfold 0.2 | Mean paired difference (95% CI) |
 |---|---|---|---|
-| **side-chain volume** | **−0.325** | **buried polar** | **+0.229** |
-| proline | −0.233 | weighted burial | +0.192 |
-| hydropathy | −0.208 | glycine | +0.082 |
-| hydrophobic contact | −0.193 | exposed apolar | −0.006 |
-| aromatic stacking | −0.164 | | |
-| H-bond ladder | −0.149 | | |
-| electrostatics | −0.121 | | |
-| side-chain entropy | −0.103 | | |
-| backbone H-bonds | −0.096 | | |
+| Spearman ρ | 0.735 | 0.752 | +0.0173 (−0.0002 to +0.0332) |
+| Kendall τ<sub>b</sub> | 0.572 | 0.568 | −0.0039 (−0.0223 to +0.0129) |
 
-**Side-chain volume outranks hydrophobicity**, appearing first while raw
-hydropathy is third and hydrophobic contact fourth. That is consistent with tight
-steric packing, rather than hydrophobic burial, being the dominant stabilising
-interaction in cross-β cores.
+Paired differences were calculated within each structure as the correlation for Amyfold minus that for the baseline. The 95% confidence intervals were obtained by resampling the 27 protein groups with replacement, retaining all structures in each sampled group.
 
-Three warnings about reading this table.
+Amyfold achieved a higher Spearman correlation in 42 of 62 structures and a higher Kendall correlation in 31 of 62. Both confidence intervals for the paired differences included zero, although the lower limit for Spearman ρ was close to zero. An identity-only baseline should therefore be reported alongside any agreement with FoldX per-residue values.
 
-**These are coefficients against FoldX, not against experiment.** A large weight
-establishes that the feature is needed to reproduce FoldX, not that it captures a
-real physical effect.
+The baseline produced a median of 16 distinct scores per structure across a median of 74 positions. We assigned average ranks to tied observations. Assigning distinct ranks to tied observations reduced the mean Spearman correlation for the baseline from 0.735 to 0.731.
 
-**The buried-polar coefficient was tested directly and did not survive.** A
-pre-registered test against deep mutational scanning of nucleation in two systems
-came out contradictory: amyloid-β gave +0.730 with a CI spanning zero, IAPP gave
-−0.915 with a CI excluding zero, so the two disagree and IAPP runs the wrong way.
-Burial and substitution polarity also turn out to be collinear by construction, so
-the test could not separate them. **Treat +0.229 as a property of this fit, not as
-an established property of fibrils.**
+### Effect of protein grouping on validation
 
-**Two weights are noise.** Side-chain entropy takes a real coefficient but
-removing it changes cross-validated performance by −0.0001, making the model
-fractionally better without it, because chi-angle count and side-chain volume
-correlate at r = 0.69. The exposed-apolar penalty is indistinguishable from zero.
+Of the 62 structures, 52 belonged to 17 named protein families. The remaining ten represented ten distinct proteins. In the primary analysis, we withheld each of these proteins separately, leaving the other nine available for fitting. An earlier analysis withheld all ten together, reducing the number of groups from 27 to 18.
 
-The full pre-registered test and its failure are written up in the accompanying
-physics note.
+| Predictor | 27 groups (primary) | 18 groups (earlier analysis) |
+|---|---|---|
+| Amyfold 0.2, 13 features with pairwise products | 0.752 (0.723–0.782) | 0.760 (0.739–0.780) |
+| Residue identity | 0.735 (0.706–0.766) | — |
+| Linear model with the same 13 features | — | 0.733 (0.713–0.752) |
+| Three-term model with fixed weights | — | 0.621 (0.595–0.647) |
+| Residue hydropathy | 0.451 (0.411–0.489) | 0.452 (0.411–0.491) |
+| Residue burial | 0.204 (0.176–0.232) | 0.202 (0.175–0.231) |
 
----
+Values are mean within-structure Spearman correlations with 95% confidence intervals. For the fixed-weight, hydropathy and burial comparisons, the scripts report the mean absolute correlation. Dashes indicate estimates that were not reported. In the primary analysis, Spearman correlations were positive in all 62 structures, ranging from 0.486 to 0.910 for Amyfold and from 0.476 to 0.881 for the baseline.
 
-## Reproducing the numbers
+### Evaluation of proteins outside the 17 named families
 
-Every figure in this README comes from a script in this repository. None of them
-need FoldX or a licence; they need numpy and the structures.
+We fitted the model to the 52 structures from named families and evaluated it on the ten remaining structures. The mean Spearman correlation was 0.770 (95% CI, 0.721–0.818) for these ten structures, compared with a mean of 0.748 for the 52 structures evaluated by cross-validation in the primary analysis.
 
-```
-python verify_amyfold.py        # the 0.752 / 0.760 / 0.770 validation figures
-python identity_baseline.py     # the residue-identity baseline
-python per_structure_scores.py  # the per-structure table behind all of them
-python verify_coefficients.py   # the standardised coefficient table
-python baselines_62.py          # the three baseline rows, all on 62 structures
-python leak_bound.py            # the reference-state leak bound
-python experimental_positions.py  # the transfer test against DMS, no FoldX needed
-python fit_vs_transfer.py       # does fitting harder to FoldX cost transfer?
-```
+Correlations ranged from 0.650 for TCERG1 to 0.907 for β-lactoglobulin. The other eight proteins were PI3K, a CHCHD-domain protein, the insulin B chain, LECT2, αA-crystallin, CPEB, eRF3 and a plant α-amylase/trypsin inhibitor.
 
-The scripts look for Amyloid Explorer `*-residue.pdb` files next to themselves,
-in `./structures`, or in whatever directory `AMYFOLD_STRUCTURES` points at:
+Although the ten proteins were withheld when fitting the weights, all 62 structures contributed to feature selection. The estimates therefore describe internal validation of the selected model. The small number of withheld proteins further limits generalization to other fibrils.
+
+## Scope of the predictions
+
+Ranking positions within a fibril and ranking fibrils by their overall stability require different comparisons. A shift in all predicted contributions by the same amount within a structure, for example, would leave its residue ranking unchanged but could alter its position relative to other structures.
+
+| Comparison | Result |
+|---|---|
+| Ranking positions within each fibril | Mean ρ = 0.752 across 62 structures |
+| Ranking structures by overall stability | ρ = 0.13 across 62 structures |
+| Ranking polymorphs of the same protein by stability | Mean ρ = −0.05 across six families |
+| Comparing native and scrambled sequences | The native sequence was favored in 7 of 12 comparisons and outranked all 30 scrambled sequences in 1 of 12 |
+| Predicting mutational effects across peptides | ρ = 0.25–0.32 in deep mutational scanning data |
+
+Removing the within-structure normalization of burial reduced the correlation for overall stability from 0.13 to 0.03. The validation supports using Amyfold to rank positions within a given fibril. The accuracy of the absolute free-energy estimates remains uncertain, and systematic errors in the Amyloid Explorer reference values may carry over to the predictions.
+
+The four negative results in this table were obtained during model development and are reported as recorded. Only the first row is recomputed by the validation scripts listed below.
+
+## Association with experimental measurements
+
+Fibril nucleation and the stability of an assembled fibril describe different stages of amyloid formation. We examined how the predicted contributions and residue burial were associated with sensitivity to substitution in nucleation assays of amyloid-β 42 (Aβ42) and islet amyloid polypeptide (IAPP). We defined sensitivity at each position as the mean absolute effect of the substitutions measured at that position.
+
+| Nucleation assay | Burial, Spearman ρ (95% CI) | Amyfold, Spearman ρ |
+|---|---|---|
+| Aβ42 | +0.586 (+0.348 to +0.742) | −0.197 |
+| IAPP | +0.477 (+0.065 to +0.763) | −0.256 |
+
+The confidence intervals for Amyfold included zero in both assays. Across the broader set of nine paired comparisons between burial and the alternative predictors, two intervals for the difference excluded zero. Both involved Aβ42 nucleation. The comparisons included 24 to 32 positions per assay, limiting the precision of the estimates.
+
+The association also depended on the experimental endpoint. McKay et al. reported a Pearson correlation of −0.10 between the Aβ42 nucleation and fibril stability measurements for individual variants. We examined the corresponding association after averaging absolute effects at each position. Across the 40 positions with sufficient coverage in both assays and all three nucleation replicates, the Spearman correlation was −0.064 (95% CI, −0.374 to +0.253).
+
+Ile32 and Met35 showed greater sensitivity in the nucleation assay, whereas Phe4 and Ser8 showed greater sensitivity in the stability assay. The interval for the overall correlation included both positive and negative values.
+
+## Model specification
+
+Amyfold uses 13 features describing residue identity and the local environment of each position. Contacts are defined using an 8 Å cutoff between Cβ atoms, with Cα coordinates used when Cβ is absent. The calculation excludes nearby residues in the same chain. Backbone hydrogen bonds are identified using a distance cutoff of 3.5 Å between the amide nitrogen and carbonyl oxygen.
+
+We expanded the 13 features listed below to 104 terms by including all pairwise products and squared terms. We fitted the coefficients by ridge regression with λ = 50.
+
+### Standardized coefficients of the linear model
+
+To examine the association of each feature with the FoldX reference values, we fitted a separate linear model using the 13 original features. We standardized each feature and the response across 4,710 positions in 62 structures before fitting the model.
+
+| Feature | Standardized coefficient |
+|---|---|
+| Side-chain volume on burial | −0.325 |
+| Proline | −0.233 |
+| Hydropathy | −0.208 |
+| Hydrophobic contact | −0.193 |
+| Aromatic stacking | −0.164 |
+| In-register hydrogen-bond ladder | −0.149 |
+| Electrostatic contact | −0.121 |
+| Side-chain entropy on burial | −0.103 |
+| Backbone hydrogen bonds | −0.096 |
+| Exposure of apolar residues | −0.006 |
+| Glycine | +0.082 |
+| Weighted burial | +0.192 |
+| Burial of polar residues | +0.229 |
+
+Side-chain volume on burial had the largest negative coefficient, followed by proline and hydropathy. The magnitude of a coefficient depends in part on the relationships among the features, several of which are built from the same residue properties. Although the coefficient for side-chain entropy was −0.103, omitting this feature changed the cross-validated correlation by only 0.0001.
+
+In a separate analysis of the nucleation assays, the association between burial and the effect of substitution polarity differed in direction between Aβ42 (+0.730) and IAPP (−0.915). Only the interval for IAPP excluded zero. Differences in burial and substitution polarity could not be separated in this comparison.
+
+The coefficients describe associations with the FoldX reference values. Their magnitudes alone cannot establish the relative physical contributions of the corresponding interactions to fibril stability.
+
+## Data and reproducibility
+
+The [per-structure score table](per_structure_scores.csv) lists the identifiers, group assignments, numbers of scored positions and signed correlations for both predictors in the primary analysis. The paired confidence intervals in this README were calculated directly from this table, resampling each group with all its associated scores (10,000 bootstrap samples, NumPy random seed 37). The point estimates were reproduced independently from the same table, and the interval bounds agreed to within 0.0003.
+
+Recalculating the individual scores requires the FoldX-annotated `*-residue.pdb` files from Amyloid Explorer. The repository includes `6CU7.pdb` for the usage examples. The Switch Lab distributes the annotated reference structures separately. Place the files alongside `verify_amyfold.py`, in `./structures`, or specify their location using `AMYFOLD_STRUCTURES`.
+
+The validation scripts use [Amyloid Atlas metadata](atlas.json) and the [protein grouping rules](fam.py) to assign structures to groups. Without the metadata, the scripts may assign each structure to a separate group. The primary analysis should yield 62 structures in 27 groups.
 
 ```
 AMYFOLD_STRUCTURES=~/amyloid_explorer python verify_amyfold.py
 ```
 
-Those structures are the Switch Lab's and are not redistributed here. Get them
-from Amyloid Explorer, cited below. `6CU7.pdb` is included so the quickstart
-above runs out of the box. `leak_bound_manifest.txt` lists every structure used
-for the leak bound, file by file, so that figure can be reproduced exactly.
+| Analysis | Repository files |
+|---|---|
+| Cross-validation and joint holdout of the ten proteins | [verify_amyfold.py](verify_amyfold.py) |
+| Residue-identity, hydropathy and burial comparisons | [identity_baseline.py](identity_baseline.py), [baselines_62.py](baselines_62.py) |
+| Signed scores for individual structures | [per_structure_scores.py](per_structure_scores.py) |
+| Rank statistics | [robustness_grouped.py](robustness_grouped.py) |
+| Agreement between polymorph profiles | [polymorph_partial.py](polymorph_partial.py) |
+| Standardized linear coefficients | [verify_coefficients.py](verify_coefficients.py) |
+| Reference-state analysis | [leak_bound.py](leak_bound.py), [reference_leak_test.py](reference_leak_test.py), [input manifest](leak_bound_manifest.txt) |
+| Experimental comparisons | [fit_vs_transfer.py](fit_vs_transfer.py), [experimental_positions.py](experimental_positions.py), [reliability.py](reliability.py) |
 
----
+The experimental analyses also require openpyxl and the assay data from the studies cited below. The nucleation comparisons in this README use the merged Aβ42 nucleation score. The earlier analysis in `experimental_positions.py` uses the first replicate.
 
-## Data and credit
+## Data sources and references
 
-FoldX reference values and standardised structures from **Amyloid Explorer**
-(Switch Lab, VIB/KU Leuven and UT Southwestern):
+The Switch Lab at VIB–KU Leuven and UT Southwestern provides the standardized fibril structures and FoldX annotations through Amyloid Explorer. Structural records and protein annotations also draw on the Amyloid Atlas (Sawaya, UCLA) and the RCSB Protein Data Bank. Please cite the original data sources when using these reference values.
 
-- Louros N, van der Kant R, Schymkowitz J, Rousseau F (2022) *StAmP-DB: A platform for structures of polymorphic amyloid fibril cores.* Bioinformatics. doi:10.1093/bioinformatics/btac126
-- Van der Kant R, Louros N, Schymkowitz J, Rousseau F (2022) *Thermodynamic analysis of amyloid fibril structures reveals a common framework for stability in amyloid polymorphs.* Structure.
-- Kyriazis et al. (2025) *Amyloid Explorer: a global atlas of amyloid fibril structures and thermodynamic principles.* bioRxiv 2025.10.15.682595
+### Fibril structures and reference energies
 
-Structures from the **Amyloid Atlas** (Sawaya, UCLA) and the RCSB PDB.
-FoldX: Schymkowitz et al., the FoldX force field.
+- Kyriazis V, Gadhe L, Konstantoulea K, Louros N, Schymkowitz J, Rousseau F (2025). [Amyloid Explorer: a global atlas of amyloid fibril structures and thermodynamic principles](https://doi.org/10.1101/2025.10.15.682595). bioRxiv.
+- Louros N, van der Kant R, Schymkowitz J, Rousseau F (2022). [StAmP-DB: a platform for structures of polymorphic amyloid fibril cores](https://doi.org/10.1093/bioinformatics/btac126). Bioinformatics 38, 2636–2638.
+- van der Kant R, Louros N, Schymkowitz J, Rousseau F (2022). [Thermodynamic analysis of amyloid fibril structures reveals a common framework for stability in amyloid polymorphs](https://doi.org/10.1016/j.str.2022.05.002). Structure 30, 1178–1189.e3.
+- Connor JP, Radford SE, Brockwell DJ (2025). [Structural and thermodynamic classification of amyloid polymorphs](https://doi.org/10.1016/j.str.2025.07.005). Structure 33, 1793–1804.e3.
+- Schymkowitz J, Borg J, Stricher F, Nys R, Rousseau F, Serrano L (2005). [The FoldX web server: an online force field](https://doi.org/10.1093/nar/gki387). Nucleic Acids Research 33, W382–W388.
 
-If you use this, please cite the Switch Lab papers above, since the reference
-energetics are theirs.
+### Experimental measurements
+
+- Seuma M, Faure AJ, Badia M, Lehner B, Bolognesi B (2021). [The genetic landscape for amyloid beta fibril nucleation accurately discriminates familial Alzheimer's disease mutations](https://doi.org/10.7554/eLife.63364). eLife 10, e63364.
+- Badia M, Batlle C, Bolognesi B (2026). [Massively parallel quantification of mutational impact on IAPP amyloid formation](https://doi.org/10.1038/s41467-026-70611-z). Nature Communications 17, 4076.
+- McKay CE, Deans M, Connor J, Saunders JC, Lloyd C, Radford SE, Brockwell DJ (2025). [Employing deep mutational scanning in the Escherichia coli periplasm to decode the thermodynamic landscape for amyloid formation](https://doi.org/10.1073/pnas.2516165122). Proceedings of the National Academy of Sciences 122, e2516165122.
+
+## License
+
+Amyfold is distributed under the MIT License.

@@ -1,12 +1,20 @@
-"""Three ways the identity-lookup result could be an artefact. Test all three.
+"""Tie handling, burial, and the protein-group bootstrap for the identity
+baseline comparison.
 
-(1) TIES. A 20-value lookup against a continuous target produces heavy ties.
-    Spearman with many ties can mislead. Recompute with Kendall tau-b (which
-    corrects for ties), and with Pearson.
-(2) BURIAL CONFOUND. Residue types differ systematically in burial. Is the
-    lookup just predicting burial? Control for it.
-(3) PARTIAL METHOD. The 0.752 -> 0.363 used the Pearson partial formula applied
-    to Spearman coefficients. Redo with explicit rank residuals.
+Reports Spearman with averaged ranks, Kendall tau-b, and Pearson for the
+identity lookup and the fitted model against FoldX. Also partials the lookup
+out of both, to separate what the fitted model adds from what residue identity
+already supplies.
+
+Every interval is given twice: resampling the 62 structures, and resampling the
+27 protein groups with each group's structures travelling together. The second
+is the one the manuscript reports.
+
+The group labels are built in holdout order rather than file order. An earlier
+version built them in file order, which attached 58 of the 62 scores to the
+wrong group.
+
+    AMYFOLD_STRUCTURES=/path/to/structures python3 robustness_grouped.py
 """
 import os, sys, glob, json
 import numpy as np
@@ -118,7 +126,12 @@ for f in fams:
         v=partial_rankres(pred,d['y'],ident);       out['fit_given_id_res'].append(abs(v) if v==v else np.nan)
         v=partial_rankres(bur,d['y'],ident);        out['bur_given_id'].append(abs(v) if v==v else np.nan)
 
-FAMS = [d['fam'] for d in data]
+# out[...] is filled family by family in sorted order, not in `data` order,
+# so the labels have to be built the same way or every score is attached to
+# the wrong group.
+FAMS = [d['fam'] for _f in sorted({x['fam'] for x in data})
+        for d in data if d['fam'] == _f]
+assert len(FAMS) == len(data)
 
 def ci(v,n=10000,seed=37):
     v=np.array([x for x in v if x==x]); rng=np.random.default_rng(seed)
